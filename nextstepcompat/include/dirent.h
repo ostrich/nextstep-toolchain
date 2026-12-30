@@ -15,6 +15,12 @@ struct dirent {
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* sys/dir.h has already declared the BSD struct direct interfaces. */
+#define scandir ns33_scandir
+#define alphasort ns33_alphasort
+int ns33_scandir(const char *, struct dirent ***, int (*)(const struct dirent *),
+                 int (*)(const struct dirent **, const struct dirent **));
+int ns33_alphasort(const struct dirent **, const struct dirent **);
 int dirfd(DIR *);
 #ifdef rewinddir
 #undef rewinddir

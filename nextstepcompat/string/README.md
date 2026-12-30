@@ -14,3 +14,9 @@ release. They fill missing APIs without changing the system library or SDK.
 The build maps their malloc calls through a private adapter that sets ENOMEM
 on failure; native NeXT malloc can leave errno unchanged. The pristine source
 files are retained, and the mapping is recorded in the compiler commands.
+
+For m68k only, the build preincludes a private search helper in the
+`strnlen` translation unit. Native NEXTSTEP 3.3 `memchr` fails on counts
+above `INT_MAX`, including the unlimited lengths that `fnmatch` uses.
+The helper scans one byte at a time for those bounds. Ordinary lengths
+still use native `memchr`. This does not replace the public `memchr`.

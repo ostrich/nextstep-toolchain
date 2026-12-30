@@ -29,6 +29,8 @@ int vfscanf(FILE *, const char *, va_list) __asm__("_ns33_vfscanf");
 int scanf(const char *, ...) __asm__("_ns33_scanf");
 int vscanf(const char *, va_list) __asm__("_ns33_vscanf");
 int remove(const char *) __asm__("_ns33_remove");
+int dprintf(int, const char *, ...);
+int vdprintf(int, const char *, va_list);
 int asprintf(char **, const char *, ...);
 int vasprintf(char **, const char *, va_list);
 int sprintf(char *, const char *, ...) __asm__("_ns33_sprintf");

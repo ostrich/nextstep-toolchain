@@ -1,7 +1,7 @@
 # Native child-wait investigation
 
-NextStepCompat does not implement or export waitpid. Native process creation
-is available, but native wait selectors and interruption differ from POSIX.
+NextStepCompat exports waitpid in shared minor 23 and in the static
+compatibility library. The POSIX SDK already declares the function.
 
 ## Verified kernels
 
@@ -27,26 +27,57 @@ failures on the same OPENSTEP guest, including interrupted and restarted
 reads. This distinguishes native wait behavior from a general signal-adapter
 failure.
 
-## Candidate and open requirements
+## Installed adapter
 
-The candidate is deliberately kept in tests/waitpid-candidate.c, outside the
-component source glob. tests/build-wait-tests.py builds it explicitly, or uses
---probes-only for native observations. It is not installed in the canonical
-compiler or a shared runtime.
+The POSIX profile of the SDK's syscall.h defines SYS_waitpgrp. Its arguments
+are the positive group ID, a status pointer and options. The adapter uses
+the SDK constant and the existing syscall entry, without hard-coded traps.
 
-The current candidate translates any-child waits, preserves untouched
-statuses, rejects unknown option bits with EINVAL, and rejects process-group
-selectors with ENOTSUP rather than selecting the wrong child. On OPENSTEP, its
-explicit/ any-child, WNOHANG, stop/continue, null-status and signal-exit cases
-pass. Its strict interruption regression fails because it inherits native
-restart behavior.
+| Requested child | Native call |
+| --- | --- |
+| Positive PID | wait4 with that PID |
+| -1 | wait4 with selector zero |
+| 0 | SYS_waitpgrp with getpgrp() |
+| Less than -1 | SYS_waitpgrp with the absolute group ID |
 
-Before promotion, settle and document the supported blocking/interruption
-contract. Do not claim full POSIX semantics from these observations. Do not
-steal other callers' children, install temporary process-wide signal handlers,
-or silently implement process-group selection as an any-child wait. Preserve
-the strict interruption probe as evidence if a native limitation remains.
+The minimum signed PID fails with ESRCH before negation. Unknown option
+bits fail with EINVAL. WNOHANG and WUNTRACED are supported. WCONTINUED is
+unavailable. The adapter always supplies private status storage. On a
+positive result it copies just the two status bytes consumed by the SDK
+macros if the caller requested status. A zero return or error leaves
+the caller's status untouched.
 
-Use the existing native libc wait4 entry instead of inventing an unverified
-trap ABI. Its import is present in the original SDK; the missing waitpid
-prototype implementation is a separate issue from that existing interface.
+For an exited child, SYS_waitpgrp places those bytes at the start of
+its four-byte output buffer. Intel uses the low half. The three
+big-endian targets use the high half. The remaining bytes can vary
+even for a successful exit. For example, exit code 37 produced 0x25000000
+on HPPA and SPARC and 0x25001013 on m68k. A stopped child instead
+produced a full integer of the form (signal << 8) | 0x7f on all three.
+The adapter preserves that stop encoding and normalizes group exits
+before returning a status. The native wait4 path needs no byte shift.
+
+## Interruption and qualification
+
+On stock Intel OPENSTEP 4.2 a caught signal interrupts the group wait with EINTR
+when SA_RESTART is clear. With SA_RESTART set the group wait resumed.
+Both direct SYS_wait4 and libsys wait4 returned child status in both modes.
+Blocking waits for positive PIDs and -1 inherit this limitation. The
+adapter never installs a temporary process-wide signal handler, consumes
+unrelated children or substitutes a sleep loop.
+
+Use tests/build-wait-tests.py with a fresh installation and optionally
+--shared. The default tests cover group isolation, both group selectors,
+explicit and any-child waits, nonblocking status preservation, stop and
+continue, null status, normal and signal exits, and group interruption.
+Run the installed waitpid-test with --strict-pid to exercise the additional
+interruption requirement for a particular PID. This check currently fails
+on stock Intel OPENSTEP. A child alarm bounds the failure. Keep this check
+separate from the group interruption result.
+
+The static and shared group tests passed on NEXTSTEP 3.3 m68k, HPPA
+and SPARC and in the Intel OPENSTEP 4.2 test lab. They check normal
+and zero exits, signal termination, stop and continue, group isolation,
+nonblocking status preservation and both settings of SA_RESTART.
+The native wait3 and wait4 probes still observed restart in both modes
+on the three NEXTSTEP 3.3 kernels. These results do not qualify other
+kernel versions or concurrent waits from multiple threads.

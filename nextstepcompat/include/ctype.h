@@ -8,6 +8,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+int isblank(int);
 int isascii(int) __asm__("_ns33_isascii");
 int toascii(int) __asm__("_ns33_toascii");
 #ifdef __cplusplus

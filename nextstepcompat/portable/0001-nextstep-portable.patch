@@ -1,0 +1,77 @@
+--- a/src/ctype/isblank.c
++++ b/src/ctype/isblank.c
+@@ -5,9 +5,2 @@
+ 	return (c == ' ' || c == '\t');
+ }
+-
+-int __isblank_l(int c, locale_t l)
+-{
+-	return isblank(c);
+-}
+-
+-weak_alias(__isblank_l, isblank_l);
+--- a/src/misc/basename.c
++++ b/src/misc/basename.c
+@@ -11,4 +11,2 @@
+ 	return s+i;
+ }
+-
+-weak_alias(basename, __xpg_basename);
+--- a/src/regex/fnmatch.c
++++ b/src/regex/fnmatch.c
+@@ -19,5 +19,5 @@
+ #include <wchar.h>
+ #include <wctype.h>
+-#include "locale_impl.h"
++/* Use the public single-byte MB_CUR_MAX from stdlib.h. */
+ 
+ #define END 0
+@@ -55,5 +55,6 @@
+ 	}
+ 	*step = 1;
+-	if (pat[0]=='\\' && pat[1] && !(flags & FNM_NOESCAPE)) {
++	if (pat[0]=='\\' && !(flags & FNM_NOESCAPE)) {
++		if (m == 1 || !pat[1]) return UNMATCHABLE;
+ 		*step = 2;
+ 		pat++;
+--- a/src/string/stpncpy.c
++++ b/src/string/stpncpy.c
+@@ -6,7 +6,7 @@
+ #define ONES ((size_t)-1/UCHAR_MAX)
+ #define HIGHS (ONES * (UCHAR_MAX/2+1))
+-#define HASZERO(x) ((x)-ONES & ~(x) & HIGHS)
++#define HASZERO(x) (((x)-ONES) & ~(x) & HIGHS)
+ 
+-char *__stpncpy(char *restrict d, const char *restrict s, size_t n)
++char *stpncpy(char *restrict d, const char *restrict s, size_t n)
+ {
+ #ifdef __GNUC__
+@@ -28,5 +28,2 @@
+ 	return d;
+ }
+-
+-weak_alias(__stpncpy, stpncpy);
+-
+--- a/src/string/strlcpy.c
++++ b/src/string/strlcpy.c
+@@ -7,5 +7,5 @@
+ #define ONES ((size_t)-1/UCHAR_MAX)
+ #define HIGHS (ONES * (UCHAR_MAX/2+1))
+-#define HASZERO(x) ((x)-ONES & ~(x) & HIGHS)
++#define HASZERO(x) (((x)-ONES) & ~(x) & HIGHS)
+ 
+ size_t strlcpy(char *d, const char *s, size_t n)
+@@ -14,5 +14,6 @@
+ 	size_t *wd;
+ 
+-	if (!n--) goto finish;
++	if (!n) return strlen(s);
++	n--;
+ #ifdef __GNUC__
+ 	typedef size_t __attribute__((__may_alias__)) word;
+@@ -30,5 +31,4 @@
+ 	for (; n && (*d=*s); n--, s++, d++);
+ 	*d = 0;
+-finish:
+ 	return d-d0 + strlen(s);
+ }

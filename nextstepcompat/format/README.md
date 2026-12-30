@@ -61,3 +61,11 @@ the legacy FILE layout has no separate preallocated pushback reserve. This
 is an explicit limit of this bridge, not a complete replacement stdio layer.
 Repeated EOF reads can leave the native count negative; the adapter normalizes
 that empty state before requesting pushback from the native implementation.
+
+The third adapter patch adds dprintf and vdprintf. Both reuse the stream
+formatter's argument handling, including positional parameters and %n.
+A 1024-byte stack buffer drains directly to write. A positive short write
+advances the offset, EINTR retries the remaining bytes, and a zero return
+sets EIO. Other write errors propagate to the caller. A prefix can already
+have reached the descriptor when the function returns -1. The caller owns
+the descriptor and remains responsible for SIGPIPE handling.

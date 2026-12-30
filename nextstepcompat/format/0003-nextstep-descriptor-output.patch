@@ -1,0 +1,94 @@
+--- a/vfprintf.c
++++ b/vfprintf.c
+@@ -1,0 +2 @@
++#include <unistd.h>
+@@ -18 +19,6 @@
+-/* Buffer formatting and a native-stream output bridge. */
++/* Use a bounded buffer without owning or changing the descriptor. */
++struct descriptor_output {
++  int fd;
++  size_t used;
++  char data[1024];
++};
+@@ -24,0 +31 @@
++  struct descriptor_output *descriptor;
+@@ -164,0 +172,18 @@
++static void drain_descriptor(struct format_stream *f)
++{
++  struct descriptor_output *d = f->descriptor;
++  size_t offset = 0;
++  int saved = errno;
++  while (offset < d->used) {
++    ssize_t n = write(d->fd, d->data + offset, d->used - offset);
++    if (n < 0 && errno == EINTR) continue;
++    if (n <= 0) {
++      f->error = n < 0 ? errno : EIO;
++      return;
++    }
++    offset += n;
++  }
++  d->used = 0;
++  errno = saved;
++}
++
+@@ -166,0 +192,12 @@
++  if (f->descriptor) {
++    struct descriptor_output *d = f->descriptor;
++    while (length && !f->error) {
++      size_t n = MIN(length, sizeof d->data - d->used);
++      memcpy(d->data + d->used, text, n);
++      d->used += n;
++      text += n;
++      length -= n;
++      if (d->used == sizeof d->data) drain_descriptor(f);
++    }
++    return;
++  }
+@@ -185 +222 @@
+-	for (; l >= sizeof pad; l -= sizeof pad)
++	for (; !f->error && l >= sizeof pad; l -= sizeof pad)
+@@ -711 +748 @@
+-  struct format_stream stream = {buffer, size ? size - 1 : 0, 0, 0};
++  struct format_stream stream = {.cursor = buffer, .available = size ? size - 1 : 0};
+@@ -732,2 +769 @@
+-/* Public stream interfaces retain the native FILE ABI and buffering. */
+-int ns33_vfprintf(FILE *file, const char *format, va_list arguments)
++static int format_output(struct format_stream *stream, const char *format, va_list arguments)
+@@ -738 +773,0 @@
+-  struct format_stream stream = {0, 0, 0, file};
+@@ -742 +777 @@
+-  if (result >= 0) result = printf_core(&stream, format, &copy, values, types);
++  if (result >= 0) result = printf_core(stream, format, &copy, values, types);
+@@ -744 +779,31 @@
+-  return stream.error ? -1 : result;
++  return stream->error ? -1 : result;
++}
++
++int vdprintf(int fd, const char *format, va_list arguments)
++{
++  struct descriptor_output sink = {.fd = fd};
++  struct format_stream stream = {.descriptor = &sink};
++  int result = format_output(&stream, format, arguments);
++  if (result >= 0 && sink.used) drain_descriptor(&stream);
++  if (stream.error) {
++    errno = stream.error;
++    return -1;
++  }
++  return result;
++}
++
++int dprintf(int fd, const char *format, ...)
++{
++  va_list arguments;
++  int result;
++  va_start(arguments, format);
++  result = vdprintf(fd, format, arguments);
++  va_end(arguments);
++  return result;
++}
++
++/* Public stream interfaces retain the native FILE ABI and buffering. */
++int ns33_vfprintf(FILE *file, const char *format, va_list arguments)
++{
++  struct format_stream stream = {.file = file};
++  return format_output(&stream, format, arguments);

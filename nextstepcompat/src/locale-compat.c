@@ -18,21 +18,36 @@ size_t ns33_strxfrm(char *destination, const char *source, size_t size)
   return length;
 }
 
-char *ns33_strerror(int error)
+static char *compat_error(int error)
 {
   static char illegal_sequence[] = "Invalid or incomplete multibyte sequence";
   static char no_message[] = "No message of desired type";
   static char overflow[] = "Value too large for defined data type";
-  static char unknown[] = "Unknown error";
+  static char owner_dead[] = "Owner died";
+  static char unrecoverable[] = "State not recoverable";
+  static char success[] = "No error";
+  if (error == 0)
+    return success;
   if (error == EILSEQ)
     return illegal_sequence;
   if (error == ENOMSG)
     return no_message;
-  /* The original implementation indexes its error array with negative inputs. */
   if (error == EOVERFLOW)
     return overflow;
-  if (error < 0)
-    return unknown;
+  if (error == EOWNERDEAD)
+    return owner_dead;
+  if (error == ENOTRECOVERABLE)
+    return unrecoverable;
+  return NULL;
+}
+
+char *ns33_strerror(int error)
+{
+  static char unknown[] = "Unknown error";
+  char *message = compat_error(error);
+  if (message) return message;
+  /* The original implementation indexes its error array with negative inputs. */
+  if (error < 0) return unknown;
   return ns33_native_strerror(error);
 }
 
@@ -48,6 +63,5 @@ int ns33_strerror_r(int error, char *buffer, size_t size)
   buffer[count] = 0;
   if (length >= size)
     return ERANGE;
-  return (error < 0 || (error > 87 && error != EILSEQ && error != ENOMSG && error != EOVERFLOW))
-    ? EINVAL : 0;
+  return (error < 0 || (error > ENOSYS && !compat_error(error))) ? EINVAL : 0;
 }

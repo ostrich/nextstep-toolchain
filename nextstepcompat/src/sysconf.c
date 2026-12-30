@@ -1,4 +1,4 @@
-/* Runtime queries for the selectors published by the NEXTSTEP SDK.
+/* Runtime queries for native system limits and the Mach page size.
    SPDX-License-Identifier: 0BSD */
 #include <unistd.h>
 #include <limits.h>
@@ -23,6 +23,8 @@ long sysconf(int name)
     case _SC_OPEN_MAX:
         /* Use the native process limit, not the SDK's compile-time ceiling. */
         return getdtablesize();
+    case _SC_PAGESIZE:
+        return getpagesize();
     case _SC_SAVED_IDS:
         return _POSIX_SAVED_IDS;
     case _SC_STREAM_MAX:

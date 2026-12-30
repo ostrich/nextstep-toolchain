@@ -1,4 +1,4 @@
-/* Supported waitpid semantics and safe rejection of unavailable selectors.
+/* Waitpid regression. Pass --strict-pid to require interruption of wait4.
    SPDX-License-Identifier: 0BSD */
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <errno.h>
 #include <limits.h>
+#include <string.h>
 
 extern int syscall(int, ...);
 static volatile sig_atomic_t alarm_seen;
@@ -45,8 +46,9 @@ static int release_child(void)
     close(release_fd); release_fd = -1;
     return result;
 }
-int main(void)
+int main(int argc, char **argv)
 {
+    int strict_pid = argc == 2 && !strcmp(argv[1], "--strict-pid");
     int status, result, error;
     pid_t expected;
     struct sigaction action, previous;
@@ -55,9 +57,9 @@ int main(void)
     CHECK(waitpid(child, &status, WNOHANG) == 0 && status == 0x1234);
     CHECK(waitpid(-1, &status, WNOHANG) == 0 && status == 0x1234);
     errno = 0;
-    CHECK(waitpid(0, &status, WNOHANG) == -1 && errno == ENOTSUP && status == 0x1234);
+    CHECK(waitpid(0, &status, WNOHANG) == 0 && status == 0x1234);
     errno = 0;
-    CHECK(waitpid(-child, &status, WNOHANG) == -1 && errno == ENOTSUP);
+    CHECK(waitpid(INT_MIN, &status, WNOHANG) == -1 && errno == ESRCH);
     errno = 0;
     CHECK(waitpid(child, &status, INT_MAX) == -1 && errno == EINVAL);
     errno = 0;
@@ -93,12 +95,13 @@ int main(void)
     messenger = fork();
     CHECK(messenger >= 0);
     if (messenger == 0) {
+        if (setpgrp(0, getpid())) _exit(9);
         sleep(1);
         kill(getppid(), SIGUSR1);
         _exit(0);
     }
     errno = 0;
-    result = waitpid(child, &status, 0); error = errno;
+    result = waitpid(strict_pid ? child : 0, &status, 0); error = errno;
     if (result == child) child = -1;
     CHECK(sigaction(SIGUSR1, &previous, NULL) == 0);
     { int sender_status; CHECK(syscall(7, messenger, &sender_status, 0, 0) == messenger); }
@@ -110,7 +113,7 @@ int main(void)
     result = waitpid(child, &status, 0);
     if (result == child) child = -1;
     CHECK(result == expected && WIFEXITED(status) && WEXITSTATUS(status) == 37);
-    puts("PASS waitpid: explicit/any child, status, nonblocking, stop/continue, signal, EINTR and selector limits");
+    puts("PASS waitpid selectors, status, stop/continue, signal and interruption");
     return 0;
 failed:
     if (child > 0) { kill(child, SIGKILL); syscall(7, child, &status, 0, 0); }

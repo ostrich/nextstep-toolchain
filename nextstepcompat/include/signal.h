@@ -4,6 +4,15 @@
 #define NEXTSTEPCOMPAT_SIGNAL_H
 #include <standards.h>
 #include_next <signal.h>
+#if defined(__sparc__)
+#ifdef __cplusplus
+extern "C" {
+#endif
+int raise(int) __asm__("_ns33_raise");
+#ifdef __cplusplus
+}
+#endif
+#endif
 /* Keep the native sigaction layout and existing SA_NOCLDSTOP value. */
 #ifndef SA_ONSTACK
 #define SA_ONSTACK 0x0001

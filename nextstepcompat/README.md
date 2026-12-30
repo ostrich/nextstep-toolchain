@@ -235,13 +235,13 @@ These are scoped compatibility results, not a complete POSIX conformance claim.
 
 sysconf supplies the ten selectors declared by the NEXTSTEP SDK. It uses
 getdtablesize for the process descriptor limit and the SDK's published values
-for the remaining selectors. Unknown selectors fail with EINVAL. This does
-not add newer POSIX feature claims or selectors absent from that SDK.
+for the remaining selectors. Minor 28 adds `_SC_PAGESIZE` and its alias
+`_SC_PAGE_SIZE`. Both query getpagesize at runtime, so the result follows
+the running kernel. Unknown selectors fail with EINVAL.
 
 tests/build-sysconf.py builds an optimized NIHS probe covering the selectors,
-invalid values, errno preservation and forked descriptor cleanup. Static
-execution passed on all four NEXTSTEP targets and Intel OPENSTEP; shared
-execution was checked on Intel OPENSTEP. These are scoped API checks.
+invalid values, errno preservation and forked descriptor cleanup. The test
+also compares both page-size queries with getpagesize.
 
 The terminal adapters also provide native speed accessors, output draining,
 queue flushing, flow control and timed breaks, plus ctermid. They use the
@@ -254,10 +254,103 @@ This corrects the native formatter exceeding its requested significant-digit
 precision for values such as 123.456, while retaining the standard caller-owned
 buffer contract. Public calls bind to ns33_ symbols and do not replace libsys.
 
-The wait header exposes libsys's native wait4 entry. Its selector and signal
-semantics differ from POSIX waitpid; no waitpid implementation is exported.
-See [the native wait investigation](docs/waitpid-investigation.md) before using
-it to adapt application-specific child handling.
+Shared minor 28 appends five functions after the 321 existing entries.
+The new headers select the Intel `memset`, HPPA `labs` and SPARC `raise`
+adapters only on the affected architectures. The `mkdir` and `rmdir`
+adapters apply on all four targets.
+
+On HPPA, `labs` now returns the correct magnitude for positive inputs
+including `LONG_MAX`. On SPARC, `raise` sends the signal to the calling
+process and returns zero on success, including for blocked signals.
+
+On Intel, including `<string.h>` routes calls and function pointers for
+`memset` through a wrapper that converts the value to unsigned char before
+calling libsys. The Intel word fill can otherwise spread the high bits
+of a negative value to adjacent bytes. Other targets keep their native
+binding. Rebuild callers to pick up this change. Compiler-generated fills
+that bypass the declaration and prebuilt objects still use the system
+implementation. The [byte-fill regression](tests/memset.c) checks both
+call forms, the returned pointer and the surrounding bytes.
+
+The [directory regression](tests/directory-slash.c) covers mkdir and
+rmdir with one or more trailing slashes. The wrappers retry a missing
+mkdir leaf or a rejected rmdir on a directory using the native operation
+without the trailing slashes. They leave intermediate components alone.
+rename retains native behavior. Stripping slashes there could turn a
+directory-only request into a regular file operation.
+
+Shared minor 27 adds five functions, preserving the first 316 branch
+entries. The [target regression](tests/patterns.c) uses a writable UFS
+directory and works on unmodified kernels.
+
+* `posix_madvise` in `<sys/mman.h>` accepts the five POSIX_MADV_* constants.
+  It uses the same range checks and Mach policies as madvise, returns an
+  error number directly and preserves errno. An empty range returns EINVAL.
+* [glob and globfree](portable/README.md) in `<glob.h>` use single-byte
+  matching and C-locale sorting. Release results with globfree, including
+  partial results after an aborted directory traversal.
+* [dprintf and vdprintf](format/README.md) in `<stdio.h>` use the existing
+  formatting engine and leave the descriptor open. They support partial
+  writes and interruptions without allocating a complete output string.
+
+Shared minor 26 adds msync and madvise to <sys/mman.h>. Both check
+alignment, reject empty or wrapping ranges and verify all pages before
+requesting a Mach operation. The native BSD madvise entry has no effect.
+
+* msync sends only shared file pages to vm_synchronize. It recognizes
+  mappings made through this component. Use its munmap for the same
+  ranges. The native region query cannot distinguish anonymous shared pages
+  from file pages, so the component tracks one bit per 8 KiB page in 64 KiB
+  of demand-zero storage. No extra descriptor is held. A private or anonymous
+  mapping needs no writeback. MS_ASYNC uses the same synchronous path as
+  MS_SYNC and can block. MS_INVALIDATE returns ENOTSUP. The component cannot
+  safely evict every cached copy on this Mach interface.
+* madvise supplies access hints to vm_set_policy. MADV_NORMAL and MADV_RANDOM
+  clear special policy. MADV_SEQUENTIAL requests page-ahead and deactivation
+  and MADV_WILLNEED requests page-ahead. These are object-level hints, so
+  other views of an object may share the policy. There is no guarantee of
+  immediate prefetch. MADV_DONTNEED uses vm_deactivate with the gentle
+  deactivation policy and preserves contents. Do not rely on zero filling.
+
+Serialize operations that replace or remove the same range. Keep the
+mapping, synchronization and unmapping calls in one library instance.
+
+Shared minor 25 adds fchdir. It requires a kernel advertising the private
+descriptor-directory ABI through host_kernel_version. Stock NEXTSTEP 3.3
+and OPENSTEP 4.2 return ENOSYS from the adapter. A direct probe of the
+unused system call would deliver SIGSYS. There is no pathname emulation.
+
+Shared minor 24 adds setsid, mmap, munmap and mprotect. setsid calls the
+SDK's SYS_setsid. Include <sys/mman.h> to select the POSIX signatures
+and the ns33_ entry points, keeping libsys applications on their native ABI.
+Both private and shared mappings support anonymous pages and regular files.
+map_fd supplies private file mappings. Writable shared files require a
+read-write descriptor. The native shared pager needs an existing writable
+reservation. Read-only shared files also have their maximum Mach protection
+restricted. Offsets must be page aligned and fit the native signed 32-bit
+file range. Anonymous mappings use offset zero. Addresses are hints.
+MAP_FIXED returns ENOTSUP for aligned addresses because there is no atomic
+replacement primitive here. Device mappings return ENODEV.
+
+mprotect checks the complete range with vm_region before applying vm_protect.
+The BSD entry point may report success without updating permissions, and
+vm_protect can skip a gap. As with other operations on the same address range,
+callers should synchronize concurrent mapping changes. munmap uses
+vm_deallocate. See the [runtime tests](tests/README.md) for coverage.
+
+Shared minor 23 adds [16 portable musl interfaces](portable/README.md),
+including strlcpy, strlcat, fnmatch, reallocarray, basename and dirname.
+It also adds typed gethostname, fchmod, fchown, mknod, scandir and alphasort
+adapters. The directory functions use the public struct dirent layout and
+typed callbacks. Existing occupied function and data slots stay in place.
+The error adapters now handle the robust mutex errors EOWNERDEAD and
+ENOTRECOVERABLE and report success for error number zero.
+
+waitpid uses native wait4 for positive PIDs and any-child waits and
+SYS_waitpgrp for process-group selection. It supports WNOHANG and WUNTRACED.
+On Intel OPENSTEP a blocking wait4 can resume after a caught signal even
+without SA_RESTART. See [wait semantics](docs/waitpid-investigation.md)
+for the strict interruption regression and remaining qualification work.
 
 rewinddir uses the native BSD seekdir(directory, 0) operation. The POSIX SDK
 prototype alone cannot link on NEXTSTEP, so calls bind to ns33_rewinddir in

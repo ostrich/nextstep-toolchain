@@ -12,6 +12,9 @@
 extern "C" {
 #endif
 char *strstr(const char *, const char *) __asm__("_ns33_strstr");
+#if defined(__i386__)
+void *memset(void *, int, size_t) __asm__("_ns33_memset");
+#endif
 int memcmp(const void *, const void *, size_t) __asm__("_ns33_memcmp");
 int strcmp(const char *, const char *) __asm__("_ns33_strcmp");
 int strncmp(const char *, const char *, size_t) __asm__("_ns33_strncmp");
@@ -19,6 +22,10 @@ void explicit_bzero(void *, size_t);
 char *strsignal(int) __asm__("_ns33_strsignal");
 char *stpcpy(char *, const char *) __asm__("_ns33_stpcpy");
 char *strcasestr(const char *, const char *) __asm__("_ns33_strcasestr");
+size_t strlcpy(char *, const char *, size_t);
+size_t strlcat(char *, const char *, size_t);
+char *stpncpy(char *, const char *, size_t);
+void *memmem(const void *, size_t, const void *, size_t);
 char *strdup(const char *);
 char *strndup(const char *, size_t);
 size_t strnlen(const char *, size_t);

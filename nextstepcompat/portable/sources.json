@@ -1,0 +1,25 @@
+{
+  "version": "1.2.6",
+  "url": "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
+  "archive_sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a",
+  "files_sha256": {
+    "COPYRIGHT": "b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b",
+    "src/ctype/isblank.c": "2fe71bd5c48604d04f2582e35e1230c2c302bd175ebcfa3c7ed15cf191156bd3",
+    "src/malloc/reallocarray.c": "6d677fb7387bfc58ad6b10c6a91d26fc82f43f6caa0896fc46d04ce3f2ef73e9",
+    "src/misc/basename.c": "f9a432e472c2fd5b593723a378af0098281695eda02016b75379f3ad595f1c00",
+    "src/misc/dirname.c": "bf14eac9c43c98f9777c05208c34de8d77b363fb90fc7614b57eb8a8f299c573",
+    "src/misc/getsubopt.c": "ea65614e3e6d325c768c243e152672e2c30461634dce75523adeb0fc1ee4869e",
+    "src/regex/fnmatch.c": "b6b0d4f973210b3c825100a3dd684a3147a588e7e61835919096b432334761fe",
+    "src/regex/glob.c": "ceb34d24986c6eb39b8ee4f85c5f942559bdb6e0dcd1bcf3e6cff0bc57815fe9",
+    "src/search/lsearch.c": "2a42feea258b9751480fb679d5c73f19e8dd2b422a1b526649474786d3645675",
+    "src/string/memmem.c": "1a17bb31fb38dac1b7e90f521ca4d2a0fe1b249f15d90ea16e89d9af9ce6bd39",
+    "src/string/stpncpy.c": "12f0e4fd1005104a6c1200af5b90e1694d75ad0fb2586305b560341be0ef6481",
+    "src/string/strlcat.c": "4ba425ce07aea72e04a9a2264f1c8eee78edc94d03ebe950331536810eb8e66b",
+    "src/string/strlcpy.c": "30b3821fd755698905bddd3778e390de7c1db9ecf477915bce5a9c781d470714",
+    "src/string/wcpcpy.c": "341341c04f069f341efdf219e3b9d6b2d506ffb55a6dea490d8c345dc731be51",
+    "src/string/wcpncpy.c": "4d1717f4b871807833362769610bdee91db112c276ec517de4ab610eb56fbc38",
+    "src/string/wcscasecmp.c": "56c33c815d05b4c2b3ae703588cd25033efe889b5783657967720b70b174ffb1",
+    "src/string/wcsncasecmp.c": "30957b7eba921aaa539457b25eec6f7d0346c0f937fe3db9e19575f46ead6d55"
+  },
+  "license": "MIT; see COPYRIGHT"
+}

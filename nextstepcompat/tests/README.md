@@ -239,3 +239,99 @@ the pinned source adapters and execute the numerical/realtime checks under
 ASan/UBSan. It also runs clock-failures.c with an injected gettimeofday failure.
 This checks propagation of the native error and preservation of the caller's
 output. It does not emulate a target ABI or replace native execution.
+
+## Portable interfaces and waitpid
+
+Use a fresh compiler stage with the rebuilt component installed. Run these
+commands in this directory with the staged compiler on PATH. The binaries
+are target executables to run in a disposable guest.
+
+```sh
+for test in portable-libc posix-signatures waitpid waitpid-groups waitpid-restart \
+            memory mapped-file fchdir pager patterns memset directory-slash sysconf
+do
+    nextstep-gcc -arch i386 -arch m68k -arch sparc -arch hppa \
+        -O2 -std=gnu11 -fno-builtin -Werror=incompatible-pointer-types \
+        -Werror=implicit-function-declaration "$test.c" -o "$test"
+done
+nextstep-gcc -arch i386 -arch m68k -arch sparc -arch hppa \
+    -O2 -fno-builtin -Icoverage/upstream/src/common \
+    coverage/upstream/src/functional/string.c coverage/harness.c -o full-string
+```
+
+For shared checks add the new import archive after the sources and install
+the matching shared runtime in the disposable guest. The full string test
+returns zero on success. Run the wait tests in a process with no unrelated
+children. The extra `waitpid --strict-pid` observation checks the [known
+blocking wait4 interruption limitation](../docs/waitpid-investigation.md).
+
+The typed adapter test requires a readable current directory with dot
+entries. It checks both robust mutex error messages, zero, an unknown
+error, short buffers, native argument widths and directory callbacks.
+The portable test uses ordinary public declarations and covers all 16
+interfaces, including unaligned destinations, allocation overflow and
+all high-bit byte values in literal, bracket and wildcard matches.
+The large strnlen bounds exercise the m68k terminator-search regression.
+The group test checks the distinct native exit and stop encodings,
+termination by signal and the zero-exit case.
+
+## Sessions, memory mappings and directory descriptors
+
+Invoke `./memory` from its own directory. The test maps the second page of
+its own executable, checks Mach protections and partial unmaps, and checks
+private and shared anonymous pages across fork. Its session test runs in
+a child. Use the same compiler flags and shared setup as the wait tests.
+
+Run `./fchdir` without arguments on stock kernels. This expects ENOSYS.
+On a kernel that advertises the private ABI, run the following in a fresh
+test directory as root. The test drops privileges in a child to check
+search permission. Pass absolute paths and keep the parents searchable.
+
+```sh
+mkdir sample sample/locked
+chmod 000 sample/locked
+touch sample/file
+./fchdir "$PWD/sample" "$PWD/sample/file" "$PWD/sample/locked"
+```
+
+For file tests, give `./mapped-file` a fresh writable UFS directory.
+The test checks that two shared views agree and reopens the file to verify
+the written byte. On an extended kernel, append `extended` to check a
+directory descriptor after renaming the directory and replacing its old
+path. Use a fresh directory per run. A failed check can leave test files.
+
+
+## Pager operations
+
+Run `./pager DIRECTORY` with a fresh writable UFS directory on each run.
+The test verifies invalid modes and advice, protection boundaries, holes,
+partial unmaps, shared and private files, anonymous mappings and a child
+writing through an inherited mapping. It checks all five SDK advice values
+and reads back the data after MADV_DONTNEED. The test only uses ordinary
+files. A reopen can use the filesystem cache, so it cannot by itself prove
+that a write reached the block device.
+
+## POSIX advice, pathname expansion and descriptor output
+
+Run `./patterns DIRECTORY`
+on a writable UFS volume. Use a fresh directory for each run. The program
+creates a subdirectory named after the executable and removes it on success.
+It exercises all five advice modes, preservation of errno and page data,
+an unmapped gap, descriptor ownership, output larger than the internal
+buffer, embedded zero bytes, positional and long double arguments, failed
+writes, directory links, a dangling link, glob flags and callbacks,
+appended groups, offset overflow and cleanup. It requires no kernel changes.
+
+The same program checks trailing escapes in `fnmatch`, the magnitude
+of `LONG_MAX` and its negative, and the return value of `raise` while
+SIGUSR2 is blocked.
+
+## Byte fills, directory paths and page size
+
+Run `./memset` and `./sysconf` without arguments. The first checks
+unaligned fills through direct calls and a function pointer. The second
+compares both page size selectors with `getpagesize()`.
+
+Run `./directory-slash DIRECTORY` in a fresh writable UFS directory.
+It checks trailing slashes on `mkdir` and `rmdir`, including retries
+on nested paths and errors for missing parents and regular files.

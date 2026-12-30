@@ -107,6 +107,8 @@ def main():
 
     run(['patch', '-d', prepared / 'format', '-p1', '--batch', '--fuzz=0', '-i',
          ROOT / 'format/0002-nextstep-stream-output.patch'], output / 'format-stream-patch.log')
+    run(['patch', '-d', prepared / 'format', '-p1', '--batch', '--fuzz=0', '-i',
+         ROOT / 'format/0003-nextstep-descriptor-output.patch'], output / 'format-descriptor-patch.log')
 
     regex = ROOT / 'regex'
     regex_pin = json.loads((regex / 'sources.json').read_text())
@@ -190,6 +192,21 @@ def main():
             raise SystemExit('Pinned allocation source mismatch: ' + name)
         if name.endswith('.c'):
             units['format-' + Path(name).stem] = allocation / name
+    portable = ROOT / 'portable'
+    portable_dest = prepared / 'portable'
+    portable_pin = json.loads((portable / 'sources.json').read_text())
+    for name, expected in portable_pin['files_sha256'].items():
+        if digest(portable / name) != expected:
+            raise SystemExit('Pinned portable source mismatch: ' + name)
+        dest = portable_dest / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(portable / name, dest)
+        if name.endswith('.c'):
+            units['portable-' + dest.stem] = dest
+    run(['patch', '-d', portable_dest, '-p1', '--batch', '--fuzz=0', '-i',
+         portable / '0001-nextstep-portable.patch'], output / 'portable-patch.log')
+    run(['patch', '-d', portable_dest, '-p1', '--batch', '--fuzz=0', '-i',
+         portable / '0002-nextstep-glob.patch'], output / 'glob-patch.log')
     libraries = []
     for arch in arches:
         dest = output / arch
@@ -202,6 +219,8 @@ def main():
                         '-O2', '-std=gnu17', '-c', str(source), '-o', str(obj)]
             if a.shared:
                 cmd += ['-fno-common', '-fno-zero-initialized-in-bss', '--shared-exports', str(ROOT / 'shared.json'), '-DNS33_SHARED_RUNTIME']
+            if arch == 'm68k' and name == 'string-strnlen':
+                cmd += ['-include', str(ROOT / 'src/strnlen-m68k.h')]
             if name in ('string-strdup', 'string-strndup', 'format-vasprintf'):
                 cmd += ['-Dmalloc=ns33_compat_malloc']
             run(cmd, dest / (name + '.log'))
